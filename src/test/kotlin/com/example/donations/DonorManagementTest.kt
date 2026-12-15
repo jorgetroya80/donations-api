@@ -1,10 +1,12 @@
 package com.example.donations
 
 import ch.qos.logback.classic.Level
+import com.example.donations.donor.DonorRepository
 import com.example.donations.infrastructure.events.RequestIdFilter
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.doReturn
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -12,6 +14,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.annotation.DirtiesContext
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.MvcResult
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -31,6 +34,9 @@ class DonorManagementTest {
 
     @Autowired
     lateinit var mockMvc: MockMvc
+
+    @MockitoSpyBean
+    lateinit var donorRepository: DonorRepository
 
     private lateinit var operatorSession: MockHttpSession
     private lateinit var adminSession: MockHttpSession
@@ -125,6 +131,24 @@ class DonorManagementTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""{"fullName":"Pedro Sanchez","nationalId":"12345678Z"}""")
         ).andExpect(status().isConflict)
+            .andExpect(jsonPath("$.detail").value("A donor with national ID '12345678Z' already exists"))
+    }
+
+    @Test
+    @DisplayName("Duplicate nationalId that passes the existence check returns 409 without SQL detail")
+    fun duplicateNationalIdCaughtByDatabaseConstraintReturns409() {
+        createDonor(operatorSession, "Juan Garcia", "12345678Z")
+        // Simulates a concurrent create: the existence check runs before the other insert commits.
+        doReturn(false).`when`(donorRepository).existsByNationalId("12345678Z")
+
+        mockMvc.perform(
+            post("/api/v1/donors")
+                .session(operatorSession)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"fullName":"Pedro Sanchez","nationalId":"12345678Z"}""")
+        )
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.detail").value("Request conflicts with existing data"))
     }
 
     @Test
