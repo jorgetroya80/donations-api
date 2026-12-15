@@ -13,13 +13,13 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional(readOnly = true)
 class DonorService(
     private val donorRepository: DonorRepository,
     private val eventLogger: EventLogger,
     private val auditService: AuditService,
 ) {
 
-    @Transactional(readOnly = true)
     fun listDonors(search: String?, pageable: Pageable): Page<Donor> {
         val term = search?.trim()
         if (term.isNullOrEmpty()) return donorRepository.findAll(pageable)
@@ -30,7 +30,6 @@ class DonorService(
     private fun escapeLike(term: String): String =
         term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
-    @Transactional(readOnly = true)
     fun getDonor(id: Long): Donor = donorRepository.getOrThrow(id, "Donor")
 
     @Transactional
@@ -71,9 +70,8 @@ class DonorService(
         request.address?.let { donor.address = it }
         request.active?.let { donor.active = it }
 
-        val saved = donorRepository.save(donor)
         auditService.record(AuditEntityType.DONOR, id, AuditOperation.UPDATE)
         eventLogger.emit(DonorUpdated(id))
-        return saved
+        return donor
     }
 }
