@@ -80,7 +80,7 @@ class ReportService(
 
         val (effectiveFrom, effectiveTo) = defaultYearRange(from, to)
 
-        val donations = donationRepository.findByDonorIdAndDonationDateBetween(donorId, effectiveFrom, effectiveTo)
+        val donations = donationRepository.findByDonorIdAndDonationDateBetweenOrderByDonationDateAscIdAsc(donorId, effectiveFrom, effectiveTo)
         val entries = donations.map { d ->
             DonorStatementResponse.DonationEntry(
                 id = d.id!!,

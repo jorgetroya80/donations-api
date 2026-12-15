@@ -1,5 +1,6 @@
 package com.example.donations
 
+import org.hamcrest.Matchers.contains
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -176,6 +177,22 @@ class FinancialReportsTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.donations.length()").value(1))
             .andExpect(jsonPath("$.total").value(100.00))
+    }
+
+    @Test
+    @DisplayName("Donor statement lists donations by date, oldest first")
+    fun donorStatementListsDonationsByDate() {
+        // Recorded after the seeded January and February donations, but dated before them
+        createDonation(operatorSession, 75.00, "2026-01-05", "OFFERING", "CASH", donorId)
+
+        mockMvc.perform(
+            get("/api/v1/reports/donors/$donorId/statement")
+                .session(treasurerSession)
+                .param("from", "2026-01-01")
+                .param("to", "2026-12-31")
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.donations[*].date").value(contains("2026-01-05", "2026-01-15", "2026-02-10")))
     }
 
     @Test

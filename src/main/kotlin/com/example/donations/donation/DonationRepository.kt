@@ -43,7 +43,7 @@ interface DonationRepository : JpaRepository<Donation, Long> {
     )
     fun sumAmountByDateBetween(from: LocalDate, to: LocalDate): BigDecimal?
 
-    fun findByDonorIdAndDonationDateBetween(
+    fun findByDonorIdAndDonationDateBetweenOrderByDonationDateAscIdAsc(
         donorId: Long,
         from: LocalDate,
         to: LocalDate,
