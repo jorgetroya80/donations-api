@@ -71,7 +71,9 @@ class UserService(
             user.mustChangePassword = true
         }
 
-        request.roles?.let { newRoles ->
+        // Assigning a new collection instance makes Hibernate delete and re-insert every
+        // user_roles row and marks the user dirty, so only assign when the roles change.
+        request.roles?.takeIf { it != user.roles }?.let { newRoles ->
             user.roles = newRoles
         }
 
