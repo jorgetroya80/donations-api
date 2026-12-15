@@ -164,13 +164,19 @@ class AuditLogTest {
     fun donationUpdateFailingAtCommitRollsBackAuditEntry() {
         val donationId = createDonation(operatorSession)
 
-        // DECIMAL(10,2) overflow: the audit INSERT runs first (IDENTITY), the donation UPDATE fails at commit
-        mockMvc.perform(
-            put("/api/v1/donations/$donationId")
-                .session(operatorSession)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"amount":123456789012}""")
-        ).andExpect(status().isInternalServerError)
+        // A test-only constraint rejects an amount the API accepts: the audit INSERT runs first
+        // (IDENTITY), the donation UPDATE fails at commit
+        jdbcTemplate.execute("alter table donations add constraint test_reject_amount check (amount <> 250.00)")
+        try {
+            mockMvc.perform(
+                put("/api/v1/donations/$donationId")
+                    .session(operatorSession)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"amount":250.00}""")
+            ).andExpect(status().isInternalServerError)
+        } finally {
+            jdbcTemplate.execute("alter table donations drop constraint test_reject_amount")
+        }
 
         assertEquals(
             listOf(AuditOperation.CREATE),

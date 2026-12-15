@@ -4,11 +4,15 @@ import ch.qos.logback.classic.Level
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.annotation.DirtiesContext
 import org.springframework.test.web.servlet.MockMvc
@@ -20,6 +24,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.math.BigDecimal
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @SpringBootTest
@@ -31,6 +36,9 @@ class DonationRecordingTest {
 
     @Autowired
     lateinit var mockMvc: MockMvc
+
+    @Autowired
+    lateinit var jdbcTemplate: JdbcTemplate
 
     private lateinit var operatorSession: MockHttpSession
     private lateinit var adminSession: MockHttpSession
@@ -197,6 +205,62 @@ class DonationRecordingTest {
             get("/api/v1/donations/999999")
                 .session(operatorSession)
         ).andExpect(status().isNotFound)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["123456789012", "1.234"])
+    @DisplayName("Create donation with an amount the column cannot hold returns 400")
+    fun createDonationWithOutOfRangeAmountReturns400(amount: String) {
+        mockMvc.perform(
+            post("/api/v1/donations")
+                .session(operatorSession)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"amount":$amount,"donationDate":"2026-01-15","donationType":"TITHE","paymentMethod":"CASH","donorId":$donorId}""")
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fields.amount").exists())
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["0", "-5", "123456789012", "1.234"])
+    @DisplayName("Update donation with an invalid amount returns 400")
+    fun updateDonationWithInvalidAmountReturns400(amount: String) {
+        val donationId = createDonation(operatorSession, 100.00, "2026-01-15", "TITHE", "CASH", donorId)
+
+        mockMvc.perform(
+            put("/api/v1/donations/$donationId")
+                .session(operatorSession)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"amount":$amount}""")
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fields.amount").exists())
+    }
+
+    @Test
+    @DisplayName("Update donation to the largest amount the column holds returns 200")
+    fun updateDonationToMaximumAmountReturns200() {
+        val donationId = createDonation(operatorSession, 100.00, "2026-01-15", "TITHE", "CASH", donorId)
+
+        mockMvc.perform(
+            put("/api/v1/donations/$donationId")
+                .session(operatorSession)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"amount":99999999.99}""")
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.amount").value(99999999.99))
+    }
+
+    @Test
+    @DisplayName("Database rejects a donation with a non-positive amount written outside the API")
+    fun databaseRejectsNonPositiveDonationAmount() {
+        assertFailsWith<DataIntegrityViolationException> {
+            jdbcTemplate.update(
+                "insert into donations (amount, donation_date, donation_type, payment_method) " +
+                    "values (0, '2026-01-15', 'TITHE', 'CASH')",
+            )
+        }
     }
 
     @Test
