@@ -1,9 +1,7 @@
 package com.example.donations.report
 
 import com.example.donations.donation.DonationRepository
-import com.example.donations.donation.DonationType
 import com.example.donations.donor.DonorRepository
-import com.example.donations.expense.ExpenseCategory
 import com.example.donations.expense.ExpenseRepository
 import com.example.donations.infrastructure.defaultYearRange
 import com.example.donations.infrastructure.error.getOrThrow
@@ -24,13 +22,8 @@ class ReportService(
         val (effectiveFrom, effectiveTo) = defaultYearRange(from, to)
 
         val rows = donationRepository.sumByTypeAndDateBetween(effectiveFrom, effectiveTo)
-        val totalsByType = rows.map { row ->
-            DonationSummaryResponse.TypeTotal(
-                type = row[0] as DonationType,
-                total = row[1] as BigDecimal,
-            )
-        }
-        val grandTotal = donationRepository.sumAmountByDateBetween(effectiveFrom, effectiveTo).orZero()
+        val totalsByType = rows.map { DonationSummaryResponse.TypeTotal(type = it.type, total = it.total) }
+        val grandTotal = rows.sumOf { it.total }
 
         return DonationSummaryResponse(
             from = effectiveFrom,
@@ -44,13 +37,10 @@ class ReportService(
         val (effectiveFrom, effectiveTo) = defaultYearRange(from, to)
 
         val rows = expenseRepository.sumByCategoryAndDateBetween(effectiveFrom, effectiveTo)
-        val totalsByCategory = rows.map { row ->
-            ExpenseSummaryResponse.CategoryTotal(
-                category = row[0] as ExpenseCategory,
-                total = row[1] as BigDecimal,
-            )
+        val totalsByCategory = rows.map {
+            ExpenseSummaryResponse.CategoryTotal(category = it.category, total = it.total)
         }
-        val grandTotal = expenseRepository.sumAmountByDateBetween(effectiveFrom, effectiveTo).orZero()
+        val grandTotal = rows.sumOf { it.total }
 
         return ExpenseSummaryResponse(
             from = effectiveFrom,
