@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 @Service
+@Transactional(readOnly = true)
 class UserService(
     private val userRepository: UserRepository,
     private val passwordEncoder: PasswordEncoder,
@@ -26,10 +27,8 @@ class UserService(
     private val auditService: AuditService,
 ) {
 
-    @Transactional(readOnly = true)
     fun listUsers(pageable: Pageable): Page<User> = userRepository.findAll(pageable)
 
-    @Transactional(readOnly = true)
     fun getUser(id: Long): User =
         userRepository.getOrThrow(id, "User")
 
@@ -71,7 +70,9 @@ class UserService(
             user.mustChangePassword = true
         }
 
-        request.roles?.let { newRoles ->
+        // Assigning a new collection instance makes Hibernate delete and re-insert every
+        // user_roles row and marks the user dirty, so only assign when the roles change.
+        request.roles?.takeIf { it != user.roles }?.let { newRoles ->
             user.roles = newRoles
         }
 
@@ -79,7 +80,6 @@ class UserService(
             user.active = newActive
         }
 
-        val saved = userRepository.save(user)
         auditService.record(AuditEntityType.USER, id, AuditOperation.UPDATE)
         val action = if (request.password != null) AdminActionType.PASSWORD_RESET else AdminActionType.USER_UPDATE
         // Fires unconditionally, including for a PUT that changes nothing: an
@@ -91,7 +91,7 @@ class UserService(
                 AuthorizationChanged(user.username, describe(previousRoles), describe(user.roles), id),
             )
         }
-        return saved
+        return user
     }
 
     @Transactional
@@ -106,7 +106,6 @@ class UserService(
 
         user.password = passwordEncoder.encode(newPassword)!!
         user.mustChangePassword = false
-        userRepository.save(user)
         auditService.record(AuditEntityType.USER, user.id!!, AuditOperation.UPDATE)
         eventLogger.emit(PasswordChanged(username))
     }

@@ -71,10 +71,9 @@ class DonationService(
             donation.donor = donor
         }
 
-        val saved = donationRepository.save(donation)
         auditService.record(AuditEntityType.DONATION, id, AuditOperation.UPDATE)
         eventLogger.emit(DonationUpdated(id))
-        return saved
+        return donation
     }
 
     private fun buildDonation(request: CreateDonationRequest, donor: Donor?): Donation {

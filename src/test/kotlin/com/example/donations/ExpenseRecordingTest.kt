@@ -4,11 +4,15 @@ import ch.qos.logback.classic.Level
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.annotation.DirtiesContext
 import org.springframework.test.web.servlet.MockMvc
@@ -20,6 +24,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.math.BigDecimal
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @SpringBootTest
@@ -31,6 +36,9 @@ class ExpenseRecordingTest {
 
     @Autowired
     lateinit var mockMvc: MockMvc
+
+    @Autowired
+    lateinit var jdbcTemplate: JdbcTemplate
 
     private lateinit var operatorSession: MockHttpSession
     private lateinit var adminSession: MockHttpSession
@@ -182,6 +190,62 @@ class ExpenseRecordingTest {
             get("/api/v1/expenses/999999")
                 .session(operatorSession)
         ).andExpect(status().isNotFound)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["123456789012", "1.234"])
+    @DisplayName("Create expense with an amount the column cannot hold returns 400")
+    fun createExpenseWithOutOfRangeAmountReturns400(amount: String) {
+        mockMvc.perform(
+            post("/api/v1/expenses")
+                .session(operatorSession)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"amount":$amount,"expenseDate":"2026-01-15","category":"RENT","description":"Rent","paymentMethod":"CASH"}""")
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fields.amount").exists())
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["0", "-5", "123456789012", "1.234"])
+    @DisplayName("Update expense with an invalid amount returns 400")
+    fun updateExpenseWithInvalidAmountReturns400(amount: String) {
+        val expenseId = createExpense(operatorSession, 100.00, "2026-01-15", "SUPPLIES", "Supplies", "CASH")
+
+        mockMvc.perform(
+            put("/api/v1/expenses/$expenseId")
+                .session(operatorSession)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"amount":$amount}""")
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fields.amount").exists())
+    }
+
+    @Test
+    @DisplayName("Update expense to the largest amount the column holds returns 200")
+    fun updateExpenseToMaximumAmountReturns200() {
+        val expenseId = createExpense(operatorSession, 100.00, "2026-01-15", "SUPPLIES", "Supplies", "CASH")
+
+        mockMvc.perform(
+            put("/api/v1/expenses/$expenseId")
+                .session(operatorSession)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"amount":99999999.99}""")
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.amount").value(99999999.99))
+    }
+
+    @Test
+    @DisplayName("Database rejects an expense with a non-positive amount written outside the API")
+    fun databaseRejectsNonPositiveExpenseAmount() {
+        assertFailsWith<DataIntegrityViolationException> {
+            jdbcTemplate.update(
+                "insert into expenses (amount, expense_date, category, description, payment_method) " +
+                    "values (0, '2026-01-15', 'RENT', 'Rent', 'CASH')",
+            )
+        }
     }
 
     @Test

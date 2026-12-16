@@ -1,6 +1,7 @@
 package com.example.donations.donation
 
 import jakarta.validation.constraints.DecimalMin
+import jakarta.validation.constraints.Digits
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.PastOrPresent
 import java.math.BigDecimal
@@ -11,6 +12,7 @@ data class CreateDonationRequest(
 
     @field:NotNull(message = "Amount is required")
     @field:DecimalMin(value = "0.01", message = "Amount must be at least 0.01")
+    @field:Digits(integer = 8, fraction = 2, message = "Amount must have at most 8 digits and 2 decimals")
     val amount: BigDecimal?,
 
     @field:NotNull(message = "Donation date is required")
@@ -31,7 +33,11 @@ data class CreateDonationRequest(
 )
 
 data class UpdateDonationRequest(
+    // Null means "leave unchanged"; the constraints apply only when an amount is sent.
+    @field:DecimalMin(value = "0.01", message = "Amount must be at least 0.01")
+    @field:Digits(integer = 8, fraction = 2, message = "Amount must have at most 8 digits and 2 decimals")
     val amount: BigDecimal? = null,
+
     val donationDate: LocalDate? = null,
     val donationType: DonationType? = null,
     val paymentMethod: PaymentMethod? = null,

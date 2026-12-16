@@ -10,6 +10,8 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.Optional
 
+data class DonationTypeTotal(val type: DonationType, val total: BigDecimal)
+
 interface DonationRepository : JpaRepository<Donation, Long> {
 
     fun existsByDonorAndAmountAndDonationDateAndDonationType(
@@ -32,10 +34,10 @@ interface DonationRepository : JpaRepository<Donation, Long> {
     ): Page<Donation>
 
     @Query(
-        "SELECT d.donationType, SUM(d.amount) FROM Donation d " +
-            "WHERE d.donationDate BETWEEN :from AND :to GROUP BY d.donationType"
+        "SELECT new com.example.donations.donation.DonationTypeTotal(d.donationType, SUM(d.amount)) " +
+            "FROM Donation d WHERE d.donationDate BETWEEN :from AND :to GROUP BY d.donationType"
     )
-    fun sumByTypeAndDateBetween(from: LocalDate, to: LocalDate): List<Array<Any>>
+    fun sumByTypeAndDateBetween(from: LocalDate, to: LocalDate): List<DonationTypeTotal>
 
     @Query(
         "SELECT SUM(d.amount) FROM Donation d " +
@@ -43,7 +45,7 @@ interface DonationRepository : JpaRepository<Donation, Long> {
     )
     fun sumAmountByDateBetween(from: LocalDate, to: LocalDate): BigDecimal?
 
-    fun findByDonorIdAndDonationDateBetween(
+    fun findByDonorIdAndDonationDateBetweenOrderByDonationDateAscIdAsc(
         donorId: Long,
         from: LocalDate,
         to: LocalDate,

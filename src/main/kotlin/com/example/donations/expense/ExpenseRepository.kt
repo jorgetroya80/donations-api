@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Query
 import java.math.BigDecimal
 import java.time.LocalDate
 
+data class ExpenseCategoryTotal(val category: ExpenseCategory, val total: BigDecimal)
+
 interface ExpenseRepository : JpaRepository<Expense, Long> {
 
     fun findByExpenseDateBetween(
@@ -16,10 +18,10 @@ interface ExpenseRepository : JpaRepository<Expense, Long> {
     ): Page<Expense>
 
     @Query(
-        "SELECT e.category, SUM(e.amount) FROM Expense e " +
-            "WHERE e.expenseDate BETWEEN :from AND :to GROUP BY e.category"
+        "SELECT new com.example.donations.expense.ExpenseCategoryTotal(e.category, SUM(e.amount)) " +
+            "FROM Expense e WHERE e.expenseDate BETWEEN :from AND :to GROUP BY e.category"
     )
-    fun sumByCategoryAndDateBetween(from: LocalDate, to: LocalDate): List<Array<Any>>
+    fun sumByCategoryAndDateBetween(from: LocalDate, to: LocalDate): List<ExpenseCategoryTotal>
 
     @Query(
         "SELECT SUM(e.amount) FROM Expense e " +

@@ -57,9 +57,8 @@ class ExpenseService(
         request.vendor?.let { expense.vendor = it }
         request.paymentMethod?.let { expense.paymentMethod = it }
 
-        val saved = expenseRepository.save(expense)
         auditService.record(AuditEntityType.EXPENSE, id, AuditOperation.UPDATE)
         eventLogger.emit(ExpenseUpdated(id))
-        return saved
+        return expense
     }
 }

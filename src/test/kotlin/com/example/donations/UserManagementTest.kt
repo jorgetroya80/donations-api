@@ -2,6 +2,7 @@ package com.example.donations
 
 import ch.qos.logback.classic.Level
 import com.example.donations.infrastructure.events.AdminActionType
+import com.example.donations.user.UserRepository
 import org.hamcrest.Matchers.greaterThanOrEqualTo
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -32,6 +33,9 @@ class UserManagementTest {
 
     @Autowired
     private lateinit var mockMvc: MockMvc
+
+    @Autowired
+    private lateinit var userRepository: UserRepository
 
     private lateinit var adminSession: MockHttpSession
 
@@ -206,6 +210,24 @@ class UserManagementTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.roles").isArray)
             .andExpect(jsonPath("$.roles[0]").value("TREASURER"))
+    }
+
+    @Test
+    @DisplayName("Updating a user with the roles it already has leaves the user unmodified")
+    fun updateUserWithSameRolesDoesNotModifyUser() {
+        val userId = extractId(createUser("sameroles").response.contentAsString).toLong()
+        val updatedAtBefore = userRepository.findById(userId).orElseThrow().updatedAt
+
+        mockMvc.perform(
+            put("/api/v1/users/$userId")
+                .session(adminSession)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"roles":["OPERATOR"]}""")
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.roles[0]").value("OPERATOR"))
+
+        assertEquals(updatedAtBefore, userRepository.findById(userId).orElseThrow().updatedAt)
     }
 
     @Test

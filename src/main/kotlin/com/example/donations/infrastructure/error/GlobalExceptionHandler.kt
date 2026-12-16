@@ -6,8 +6,11 @@ import com.example.donations.infrastructure.events.RequestIdFilter
 import com.example.donations.infrastructure.events.UnexpectedError
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.ConstraintViolationException
+import org.hibernate.exception.ConstraintViolationException.ConstraintKind
+import org.hibernate.exception.ConstraintViolationException as HibernateConstraintViolationException
 import org.slf4j.LoggerFactory
 import org.slf4j.MDC
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
 import org.springframework.http.converter.HttpMessageNotReadableException
@@ -67,6 +70,20 @@ class GlobalExceptionHandler(
     @ExceptionHandler(IllegalStateException::class)
     fun handleIllegalState(ex: IllegalStateException): ProblemDetail =
         problem(HttpStatus.CONFLICT, ex.message ?: "Conflict")
+
+    // Backstop for the service-level existence checks: a concurrent request can pass the
+    // check and then hit a unique constraint. Only unique violations are conflicts; other
+    // integrity errors (e.g. numeric overflow) stay 500. The detail stays generic so no SQL,
+    // constraint name or submitted value reaches the caller.
+    @ExceptionHandler(DataIntegrityViolationException::class)
+    fun handleDataIntegrityViolation(ex: DataIntegrityViolationException, request: HttpServletRequest): ProblemDetail {
+        val constraintKind = (ex.cause as? HibernateConstraintViolationException)?.kind
+        return if (constraintKind == ConstraintKind.UNIQUE) {
+            problem(HttpStatus.CONFLICT, "Request conflicts with existing data")
+        } else {
+            handleAll(ex, request)
+        }
+    }
 
     @ExceptionHandler(IllegalArgumentException::class)
     fun handleIllegalArgument(ex: IllegalArgumentException): ProblemDetail =

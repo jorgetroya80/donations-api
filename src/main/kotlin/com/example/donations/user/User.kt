@@ -14,24 +14,24 @@ import org.hibernate.annotations.BatchSize
 
 @Entity
 @Table(name = "users")
-open class User(
+class User(
 
     @Column(name = "username", nullable = false, unique = true)
-    open var username: String = "",
+    var username: String,
 
     @Column(name = "password", nullable = false)
-    open var password: String = "",
+    var password: String,
 
     @Column(name = "active", nullable = false)
-    open var active: Boolean = true,
+    var active: Boolean = true,
 
     @Column(name = "must_change_password", nullable = false)
-    open var mustChangePassword: Boolean = false,
+    var mustChangePassword: Boolean = false,
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_roles", joinColumns = [JoinColumn(name = "user_id")])
     @Column(name = "role")
     @Enumerated(EnumType.STRING)
     @BatchSize(size = 100)
-    open var roles: Set<Role> = emptySet(),
+    var roles: Set<Role>,
 ) : AuditableEntity()
