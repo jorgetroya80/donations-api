@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.1](https://github.com/jorgetroya80/donations-api/compare/v2.4.0...v2.4.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* JPA review fixes and amount validation ([#63](https://github.com/jorgetroya80/donations-api/issues/63)) ([07ac97d](https://github.com/jorgetroya80/donations-api/commit/07ac97d13af10f8c48389025ed8a3d92925071b9))
+
 ## [2.4.0](https://github.com/jorgetroya80/donations-api/compare/v2.3.0...v2.4.0) (2026-11-23)
 
 
